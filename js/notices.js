@@ -31,6 +31,11 @@ document.head.insertAdjacentHTML('beforeend', `<style>
 #story .empty{text-align:center;padding:30px;color:#666}
 @media(max-width:600px){#story summary{flex-wrap:wrap;gap:6px 10px}#story summary time{width:100%;text-align:left}}
 .track a:not(.more){width:min-content}
+.pager{display:flex;justify-content:center;flex-wrap:wrap;gap:6px;margin:22px 0 6px}
+.pager button{min-width:38px;height:38px;padding:0 10px;border-radius:10px;border:1px solid #d5dbe8;background:#fff;color:#333;font-weight:700;font-size:15px}
+.pager button[aria-current=page]{background:#0f3080;border-color:#0f3080;color:#fff}
+.pager button:disabled{opacity:.35;cursor:default}
+#story .more-btn{display:block;margin:16px auto 0;padding:12px 34px;border-radius:99px;border:1px solid #0f3080;background:#fff;color:#0f3080;font-weight:800;font-size:15px}
 </style>`);
 
 /* ---------- 사진 크게 보기 (새로 만든 칸) ---------- */
@@ -70,7 +75,7 @@ function render(notices) {
 
   // 2) 공지사항 목록
   const tb = $('article[data-page="notice"] table tbody');
-  if (tb) tb.innerHTML = list.map((n, i) => `<tr><td>${list.length - i}</td><td class="l"><a href="#notice-${esc(n.slug)}">${esc(n.title)}</a>${(n.images || []).length ? attIcon : ''}</td><td>jT영수학원</td></tr>`).join('');
+  if (tb) { tb.innerHTML = list.map((n, i) => `<tr><td>${list.length - i}</td><td class="l"><a href="#notice-${esc(n.slug)}">${esc(n.title)}</a>${(n.images || []).length ? attIcon : ''}</td><td>jT영수학원</td></tr>`).join(''); window.__noticePage && window.__noticePage(1); }
 
   // 3) 첫 화면 공지사항: 오늘 이후 일정 3개, 없으면 최근 공지 3개
   const t = today();
@@ -120,7 +125,27 @@ if (nArt) {
   addEventListener('hashchange', () => { if (location.hash === '#notice') show('notice'); });
   // 제목 검색: 공지 목록 안에서만
   const q = $('#q'), none = $('#none');
-  if (q) q.oninput = () => { let n = 0; $$('table tbody tr', nArt).forEach(r => { r.hidden = !r.cells[1].textContent.includes(q.value.trim()); if (!r.hidden) n++; }); none.hidden = n > 0; };
+  // 공지 5개씩, 아래 번호로 넘기기 (검색하면 찾은 것 안에서 5개씩)
+  const PER = 5;
+  const table = $('table', nArt);
+  table.insertAdjacentHTML('afterend', '<nav class="pager" aria-label="공지 페이지"></nav>');
+  const pager = $('.pager', nArt); parts.push(pager);
+  const goPage = page => {
+    const word = q ? q.value.trim() : '';
+    const rows = $$('tbody tr', table), hit = rows.filter(r => !word || r.cells[1].textContent.includes(word));
+    const pages = Math.max(1, Math.ceil(hit.length / PER)); page = Math.min(Math.max(1, page), pages);
+    rows.forEach(r => r.hidden = true);
+    hit.slice((page - 1) * PER, page * PER).forEach(r => r.hidden = false);
+    if (none) none.hidden = hit.length > 0;
+    if (pages < 2) { pager.innerHTML = ''; return; }
+    let h = `<button type="button" data-pg="${page - 1}" aria-label="이전 페이지"${page === 1 ? ' disabled' : ''}>‹</button>`;
+    for (let i = 1; i <= pages; i++) h += `<button type="button" data-pg="${i}"${i === page ? ' aria-current="page"' : ''}>${i}</button>`;
+    h += `<button type="button" data-pg="${page + 1}" aria-label="다음 페이지"${page === pages ? ' disabled' : ''}>›</button>`;
+    pager.innerHTML = h;
+  };
+  pager.onclick = e => { const b = e.target.closest('[data-pg]'); if (!b || b.disabled) return; goPage(+b.dataset.pg); table.scrollIntoView({block: 'nearest'}); };
+  window.__noticePage = goPage; goPage(1);
+  if (q) q.oninput = () => goPage(1);
 }
 
 const SAMPLE_STORY = [
@@ -143,7 +168,10 @@ async function loadStory() {
   }
   if (!items || !items.length) { box.innerHTML = '<p class="empty">아직 올라온 이야기가 없습니다.</p>'; return; }
   box.innerHTML = (sample ? '<p class="sample">※ 시안 화면이라 예시 글이 보입니다. 홈페이지를 올리면 블로그의 jT 영어학원·jT 수학학원 글이 자동으로 나옵니다.</p>' : '') +
-    items.map(it => `<details><summary><span class="cat">${esc(it.category)}</span><span class="t">${esc(it.title)}</span><time>${esc((it.date || '').replace(/-/g, '.'))}</time></summary><div><p>${esc(it.summary)}</p><a class="btn" href="${esc(it.link)}" target="_blank" rel="noopener">블로그에서 보기 ↗</a></div></details>`).join('');
+    items.map((it, i) => `<details${i >= 5 ? ' hidden' : ''}><summary><span class="cat">${esc(it.category)}</span><span class="t">${esc(it.title)}</span><time>${esc((it.date || '').replace(/-/g, '.'))}</time></summary><div><p>${esc(it.summary)}</p><a class="btn" href="${esc(it.link)}" target="_blank" rel="noopener">블로그에서 보기 ↗</a></div></details>`).join('') +
+    (items.length > 5 ? '<button type="button" class="more-btn">더보기 +</button>' : '');
+  const more = $('.more-btn', box);
+  if (more) more.onclick = () => { $$('details[hidden]', box).slice(0, 5).forEach(d => d.hidden = false); if (!$('details[hidden]', box)) more.remove(); };
 }
 
 loadNotices();

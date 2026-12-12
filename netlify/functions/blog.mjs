@@ -36,7 +36,7 @@ export default async () => {
         date: isNaN(d) ? '' : new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Seoul' }).format(d),
         summary: summary.length > 140 ? summary.slice(0, 140) + '…' : summary,
       };
-    }).filter(Boolean).slice(0, 30);
+    }).filter(Boolean).slice(0, 50);
     return Response.json({ items }, { headers: { 'Cache-Control': 'public, max-age=600' } });
   } catch (e) {
     return Response.json({ items: [], error: String(e.message || e) }, { status: 502 });
